@@ -950,16 +950,6 @@ def detect_hold_from_html(html_text):
     if re.search(r'paymentIssue\w*ErrorPage', html_text): return True
     return False
 
-def hold_reason_from_html(html_text):
-    """سبب الـ Hold لو معروف من الصفحة (فشل دفع / غير معروف)."""
-    if not html_text: return None
-    if (re.search(r'"serviceEndReason"\s*:\s*"SERVICE_END_PAYMENT_FAILURE"', html_text)
-            or "paymentIssueNoRetryErrorPage" in html_text):
-        return "Update your payment information to continue"
-    if re.search(r'"isUserOnHold"\s*:\s*true', html_text):
-        return "Account on hold"
-    return None
-
 def apply_hold_state(info, html_text):
     """تطبّق حالة الـ Hold على نتيجة الفحص (بعد get_account_info — بدون لمسها)."""
     if not info: return info
@@ -968,8 +958,6 @@ def apply_hold_state(info, html_text):
             or "pastdue" in status_l or "past due" in status_l):
         info["hold"] = "Yes"
         info["status"] = "Hold"
-        reason = hold_reason_from_html(html_text)
-        if reason: info["hold_reason"] = reason
     return info
 
 # ===== التقاط صفحة /account/membership اللي دالة الفحص جابتها بالفعل =====
@@ -1340,8 +1328,6 @@ def format_account_details_for_chat(info, pc_link=None, mobile_link=None):
     account_status = info.get('status', 'Active')
     status_icon = {"Active": "🟢", "Expired": "🔴", "Cancelled": "🟠", "On Hold": "🟡", "Hold": "🟡", "Past Due": "🔴"}.get(account_status, "⚪")
     lines.append(f"   {status_icon} Account Status: {account_status}")
-    if info.get('hold_reason'):
-        lines.append(f"   ⚠️ Hold Reason: {info.get('hold_reason')}")
     
     member_since = info.get('memberSince')
     if member_since: 
