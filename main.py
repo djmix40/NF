@@ -1713,19 +1713,25 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🎬 Netflix Cookies Checker Bot\n"
         f"👨‍💻 Developer: Eyad 🐼\n\n"
         f"✨ Welcome, {user_name}! ✨\n\n"
+
+        
         f"📌 WHAT I DO\n"
         f"   ├─ 🔍 Verify Netflix cookies\n"
         f"   └─ 📦 Extract premium account details\n\n"
+
+        
         f"📖 HOW TO USE\n"
         f"   1️⃣ Export cookies (.txt or .json)\n"
         f"   2️⃣ Send files directly (single or ZIP)\n"
         f"   3️⃣ Or paste cookies as a text message 📝\n\n"
+
+        
         f"⚙️ COMMANDS\n"
         f"   ├─ /start → Show menu\n"
         f"   ├─ /help → Instructions\n"
         f"   ├─ /stats → Statistics\n"
         f"   └─ /cancel → Stop task\n\n"
-        f"📁 Send cookies file or paste cookies text to start"
+        f"📁 Send cookies file or paste cookies"
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
