@@ -938,6 +938,40 @@ def _extract_details(html_text):
                 break
     return found
 
+def detect_hold_from_html(html_text):
+    """كشف الـ Hold الحقيقي في صفحات Netflix الجديدة.
+    الصفحة الجديدة مفيهاش "holdStatus" خالص، والحالة بتظهر في isUserOnHold
+    أو serviceEndReason = SERVICE_END_PAYMENT_FAILURE (وده اللي كان بيخلي الحساب يطلع Active)."""
+    if not html_text: return False
+    if re.search(r'"isUserOnHold"\s*:\s*true', html_text): return True
+    if re.search(r'"isUserOnHold"\s*:\s*\{[^}]{0,160}"value"\s*:\s*true', html_text): return True
+    if re.search(r'"holdStatus"\s*:\s*true', html_text, re.IGNORECASE): return True
+    if re.search(r'"serviceEndReason"\s*:\s*"SERVICE_END_PAYMENT_FAILURE"', html_text): return True
+    if re.search(r'paymentIssue\w*ErrorPage', html_text): return True
+    return False
+
+def hold_reason_from_html(html_text):
+    """سبب الـ Hold لو معروف من الصفحة (فشل دفع / غير معروف)."""
+    if not html_text: return None
+    if (re.search(r'"serviceEndReason"\s*:\s*"SERVICE_END_PAYMENT_FAILURE"', html_text)
+            or "paymentIssueNoRetryErrorPage" in html_text):
+        return "Update your payment information to continue"
+    if re.search(r'"isUserOnHold"\s*:\s*true', html_text):
+        return "Account on hold"
+    return None
+
+def apply_hold_state(info, html_text):
+    """تطبّق حالة الـ Hold على نتيجة الفحص (بعد get_account_info — بدون لمسها)."""
+    if not info: return info
+    status_l = (info.get("status") or "").lower()
+    if (detect_hold_from_html(html_text) or "hold" in status_l
+            or "pastdue" in status_l or "past due" in status_l):
+        info["hold"] = "Yes"
+        info["status"] = "Hold"
+        reason = hold_reason_from_html(html_text)
+        if reason: info["hold_reason"] = reason
+    return info
+
 # ===== التقاط صفحة /account/membership اللي دالة الفحص جابتها بالفعل =====
 # بدل ما نطلبها تاني في enrich_details (طلب مكرر لكل حساب) — بنستغل نفس الاستجابة
 # ملاحظة: الهوك ده لا يعدّل دالة الفحص، بس يسجّل نص الاستجابة في thread-local.
@@ -1013,6 +1047,9 @@ def enrich_account(info, cookies, html_text=None, preloaded=None):
         try: info = enrich_profiles(info, cookies, session=session, preloaded=preloaded)
         except Exception: pass
         try: info = enrich_details(info, cookies, session=session, html_text=html_text)
+        except Exception: pass
+        # Hold الحقيقي (isUserOnHold) — الحقل holdStatus مش موجود في كل الصفحات
+        try: info = apply_hold_state(info, html_text)
         except Exception: pass
     except Exception:
         pass
@@ -1303,6 +1340,8 @@ def format_account_details_for_chat(info, pc_link=None, mobile_link=None):
     account_status = info.get('status', 'Active')
     status_icon = {"Active": "🟢", "Expired": "🔴", "Cancelled": "🟠", "On Hold": "🟡", "Hold": "🟡", "Past Due": "🔴"}.get(account_status, "⚪")
     lines.append(f"   {status_icon} Account Status: {account_status}")
+    if info.get('hold_reason'):
+        lines.append(f"   ⚠️ Hold Reason: {info.get('hold_reason')}")
     
     member_since = info.get('memberSince')
     if member_since: 
@@ -1477,7 +1516,13 @@ async def send_partial_results(context, chat_id_param, reason="cancelled"):
     
     plan_files = {"premium": "PREMIUM_ACCOUNTS.txt", "standard": "STANDARD_ACCOUNTS.txt", "standard_with_ads": "STANDARD_WITH_ADS_ACCOUNTS.txt", "basic": "BASIC_ACCOUNTS.txt", "mobile": "MOBILE_ACCOUNTS.txt"}
     for plan_key, out_filename in plan_files.items():
-        plan_results = [(n, d) for n, d in results.items() if d.get("plan_key") == plan_key]
+        plan_results = [
+            (n, d) for n, d in results.items()
+            if d.get("plan_key") == plan_key
+            and "hold" not in (d.get("account_status") or "").lower()
+            and "past due" not in (d.get("account_status") or "").lower()
+            and "pastdue" not in (d.get("account_status") or "").lower()
+        ]
         if not plan_results: continue
         content = f"🎬 NETFLIX ACCOUNTS - {plan_key.upper()}\n{'=' * 50}\n\n"
         for _, data in plan_results: content += f"{data.get('details', 'No details')}\n\n{'-' * 40}\n\n"
@@ -1698,7 +1743,14 @@ async def run_scan(context, chat_id_param, all_accounts, is_text_mode=False):
     else:
         plan_files = {"premium": "PREMIUM_ACCOUNTS.txt", "standard": "STANDARD_ACCOUNTS.txt", "standard_with_ads": "STANDARD_WITH_ADS_ACCOUNTS.txt", "basic": "BASIC_ACCOUNTS.txt", "mobile": "MOBILE_ACCOUNTS.txt"}
         for plan_key, out_filename in plan_files.items():
-            plan_results = [(n, d) for n, d in results.items() if d.get("plan_key") == plan_key]
+            # حماية صريحة: أي حساب Hold / Past Due مايتحملش في ملفات النتائج نهائيًا
+            plan_results = [
+                (n, d) for n, d in results.items()
+                if d.get("plan_key") == plan_key
+                and "hold" not in (d.get("account_status") or "").lower()
+                and "past due" not in (d.get("account_status") or "").lower()
+                and "pastdue" not in (d.get("account_status") or "").lower()
+            ]
             if not plan_results: continue
             content = f"🎬 NETFLIX ACCOUNTS - {plan_key.upper()}\n{'=' * 50}\n\n"
             for _, data in plan_results: content += f"{data.get('details', 'No details')}\n\n{'-' * 40}\n\n"
@@ -1713,25 +1765,19 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🎬 Netflix Cookies Checker Bot\n"
         f"👨‍💻 Developer: Eyad 🐼\n\n"
         f"✨ Welcome, {user_name}! ✨\n\n"
-
-        
         f"📌 WHAT I DO\n"
         f"   ├─ 🔍 Verify Netflix cookies\n"
         f"   └─ 📦 Extract premium account details\n\n"
-
-        
         f"📖 HOW TO USE\n"
         f"   1️⃣ Export cookies (.txt or .json)\n"
         f"   2️⃣ Send files directly (single or ZIP)\n"
         f"   3️⃣ Or paste cookies as a text message 📝\n\n"
-
-        
         f"⚙️ COMMANDS\n"
         f"   ├─ /start → Show menu\n"
         f"   ├─ /help → Instructions\n"
         f"   ├─ /stats → Statistics\n"
         f"   └─ /cancel → Stop task\n\n"
-        f"📁 Send cookies file or paste cookies"
+        f"📁 Send cookies file or paste cookies text to start"
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
