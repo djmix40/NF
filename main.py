@@ -46,13 +46,13 @@ requests.sessions.Session = _KeepAliveSession
 # ======================== BOT TOKEN ========================
 # Railway / أي استضافة: حط التوكن في Variables باسم BOT_TOKEN (مش في الكود)
 #   Railway → Variables → New Variable → BOT_TOKEN = 123456:ABC...
-# محليًا (PowerShell):  $env:BOT_TOKEN="123456:ABC..."; python "NF Local host.py"
+# محليًا (PowerShell):  $env:BOT_TOKEN="123456:ABC..."; python main.py
 BOT_TOKEN = (os.environ.get("BOT_TOKEN") or "").strip()
 
 if not BOT_TOKEN:
     print("ERROR: BOT_TOKEN not found!")
     print("Set an environment variable named BOT_TOKEN.")
-    print('Local (PowerShell): $env:BOT_TOKEN="123456:ABC..."; python "NF Local host.py"')
+    print('Local (PowerShell): $env:BOT_TOKEN="123456:ABC..."; python main.py')
     raise SystemExit(1)
 
 # ======================== SETTINGS ========================
